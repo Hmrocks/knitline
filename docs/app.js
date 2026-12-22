@@ -81,6 +81,7 @@ function mapping(){
   ['API · GET /events','seconds','Convert whole minutes','stoppage.minutes']])}</section>
   <section class="copy"><h2>Metric definitions</h2><h3>Good output and material yield</h3><p>Subtract scrap from gross output. Divide total good kg by total gross kg so larger batches carry proportionate weight.</p>
   <h3>Downtime</h3><p>Sum recorded stop minutes, including planned service, then divide by 60. Simultaneous stops on different machines count separately. Missing events contribute zero under the demo’s complete-feed assumption.</p>
+  <h3>Evidence for an AI assistant</h3><p>The monthly SQL query ranks machines, then groups the leading machine’s stops by cause. The <a href="evidence.json" target="_blank" rel="noopener">November evidence file</a> includes all eight event IDs behind the top category. An assistant can cite them when answering a manager’s question.</p>
   <h3>Why aggregate before joining?</h3><p>One production record can have many maintenance events. Grouping events first keeps each machine’s daily output in the total exactly once.</p>
   <pre>WITH downtime AS (
   SELECT machine, day, SUM(minutes) AS lost_min

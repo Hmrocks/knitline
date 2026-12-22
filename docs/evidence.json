@@ -1,0 +1,56 @@
+{
+  "question": "Which machine and stop category warrant review first?",
+  "scope": "Synthetic November 2026, all plants, scheduled service included",
+  "finding": {
+    "plant": "Suzhou",
+    "machine": "SZ-03",
+    "total_minutes": 2177,
+    "reason": "Feeder fault",
+    "reason_minutes": 1357,
+    "share_pct": 62.3,
+    "event_count": 8
+  },
+  "evidence": [
+    {
+      "event_id": "E271",
+      "day": "2026-11-11",
+      "minutes": 47
+    },
+    {
+      "event_id": "E272",
+      "day": "2026-11-12",
+      "minutes": 44
+    },
+    {
+      "event_id": "E276",
+      "day": "2026-11-16",
+      "minutes": 30
+    },
+    {
+      "event_id": "E286",
+      "day": "2026-11-23",
+      "minutes": 273
+    },
+    {
+      "event_id": "E287",
+      "day": "2026-11-24",
+      "minutes": 291
+    },
+    {
+      "event_id": "E289",
+      "day": "2026-11-25",
+      "minutes": 212
+    },
+    {
+      "event_id": "E291",
+      "day": "2026-11-26",
+      "minutes": 246
+    },
+    {
+      "event_id": "E293",
+      "day": "2026-11-27",
+      "minutes": 214
+    }
+  ],
+  "limitation": "Recorded categories do not establish root cause or recoverable output."
+}

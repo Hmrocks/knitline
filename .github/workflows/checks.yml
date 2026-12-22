@@ -12,5 +12,6 @@ jobs:
           python-version: '3.13'
       - run: python -m unittest discover -v
       - run: python pipeline.py
-      - run: git diff --exit-code -- docs/data.js
+      - run: python brief.py > docs/evidence.json
+      - run: git diff --exit-code -- docs/data.js docs/evidence.json
       - run: node --check docs/app.js
