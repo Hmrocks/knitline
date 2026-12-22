@@ -1,92 +1,80 @@
-# Knitline
+# Knitline · Knitting production and shift forecasting
 
-[**Explore the dashboard**](https://hmrocks.github.io/knitline/) &nbsp; · &nbsp; [SQL model](sql/model.sql) &nbsp; · &nbsp; [Maintenance query](sql/brief.sql) &nbsp; · &nbsp; [Tests](tests/test_pipeline.py)
+[**Open the live dashboard**](https://hmrocks.github.io/knitline/) &nbsp; · &nbsp; [Source mappings](data/README.md) &nbsp; · &nbsp; [SQL model](sql/model.sql) &nbsp; · &nbsp; [Forecast features](sql/features.sql) &nbsp; · &nbsp; [Checks](https://github.com/Hmrocks/knitline/actions)
 
-![November downtime across 18 machines. The peak was 15.5 hours on November 26.](docs/november.svg)
+![Knitline — weekly output by shift for 12,569 production records across 80 reporting days](docs/overview.svg)
 
-### Which knitting machine needs attention first?
+**How much output can we confidently attribute to each machine brand?** The answer changes depending on which file you open. In the published CSV, Fukuhara accounts for 58.0% of output. In the original workbook, only 35.9% is explicitly attributed to it.
 
-Open **SZ-03** in the dashboard. Eight feeder faults account for **22.6 of its 36.3 downtime hours**. Five long stops cluster around November 23–27. The first thing to check is whether those repairs addressed the same fault. The event codes alone can't tell us that.
+The difference comes from **950 blank brand cells**. They account for 493,360.33 units of reported output. Knitline keeps those lines in the overall total, shows them as *Unassigned* and leaves them out of brand forecasts.
 
-The three plants and all operational records are simulated. The [data generator](sources.py) deliberately inserts that cluster and nine bad records so the investigation is repeatable.
+## Try it in a minute
 
-### How a join adds 59,572 kg that never existed
+1. In **Production**, select Santoni to explore 179 lines. Pick a month, inspect a day, then export the underlying records.
+2. Open **Data quality** and select *Missing brand*. Look up a row number in the [original files](data/). The source dates, brand names and missing reject counts all affect what can be reported.
+3. Open **Forecast**. Compare all brands with Santoni alone. A simple estimate beats the model on that subset.
 
-The production system records one weight per machine per day. The maintenance API can return several stops for that same machine and day. Try this query against the local database.
+## After Shift B, how much will Shift C produce?
 
-```sql
-SELECT SUM(p.gross_kg)
-FROM production p
-LEFT JOIN stoppage s USING (machine, day);
-```
+The [SQL query](sql/features.sql) groups output by date and brand. The [ridge regression](forecast.py) uses Shift A, Shift B and the mean of up to five earlier Shift C observations for the same brand. It assumes A and B finish before C. The files do not contain timestamps that verify that sequence.
 
-It returns **277,219 kg**. The ERP total is **217,647 kg**. Every additional stop repeats the entire day's weight. The [reporting view](sql/model.sql) sums minutes by machine and date first, then joins that single row to production. A [regression test](tests/test_pipeline.py) checks that both kilograms and minutes reconcile.
+**August holdout** · 136 observations across six brands, scored by mean absolute error in the original reporting units. Lower is better.
 
-<details>
-<summary>Three things to try in the demo</summary>
+- **247.21** for ridge regression
+- **268.39** for repeating the current day’s Shift B output
+- **380.61** for the recent Shift C average
 
-1. Filter to **Suzhou** and **Nov 24–30**. Export the machine-day records behind the updated metrics.
-2. Open **Data quality** and inspect the rejected 340 kg scrap entry against a 300 kg batch. The quarantine log always covers the full import.
-3. Open **Source map** to see why multiple maintenance events never multiply production totals.
+The model reduced error by **7.9%** against repeating B overall. For the 21 eligible Santoni observations, repeating B scored **18.65** versus **46.56** for the model. This is a reason to keep the baseline visible. Output volume depends on the mix and number of machines, so the results cannot rank machine efficiency.
 
-</details>
+Training uses 295 June–July observations. Predictor scaling and weights stay fixed in August. Earlier August outcomes become available only on subsequent dates. The SQL window ends one row before the current observation. Days without prior history or positive combined A/B output are excluded. One short holdout cannot establish performance in another factory.
 
-## Reproduce the demo
+## Reproduce locally
 
-Use Python 3.13 with the standard library. The temporary HTTP service binds only to loopback. Run from the repository root.
+Python 3.13 and its standard library are sufficient. Both source files are included for an offline build.
 
 ```sh
 python3 pipeline.py
 python3 -m unittest discover -v
-python3 brief.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Open [localhost](http://127.0.0.1:8000). The checked-in dashboard also works by opening `docs/index.html` directly. GitHub Pages serves the generated snapshot. Filtering happens in the browser.
+Open [localhost](http://127.0.0.1:8000). GitHub Pages serves the same static snapshot. The browser filters it locally. For a fresh download, `python3 sources.py` checks both file hashes before replacing the local copies. Run `node tests/dashboard.cjs` to exercise the filters without a browser.
 
-`pipeline.py` rebuilds `factory.db` and `docs/data.js` from a deterministic seed. `brief.py` opens the database read-only and emits a JSON finding with event IDs, dates, minutes and a limitation for a downstream AI assistant. No model or API key is involved.
+### Local reporting API
 
-## Data flow
+After building the database, run `python3 api.py` in another terminal. [Example request for August](http://127.0.0.1:8081/api/production?brand=Santoni&month=2022-08) returns daily output, line counts and reject-field coverage from read-only SQLite. The public demo needs no server or credentials.
+
+### Follow a record
 
 ```mermaid
 erDiagram
-    PLANT ||--o{ MACHINE : registers
-    MACHINE ||--o{ PRODUCTION : reports
-    PRODUCTION ||--o{ STOPPAGE : has
-    PLANT {
-      text code PK
-      text name
-    }
-    MACHINE {
-      text id PK
-      text plant FK
-      text family
-    }
+    BRAND ||--o{ PRODUCTION : identifies
+    FABRIC ||--o{ PRODUCTION : describes
+    PRODUCTION ||--o{ ISSUE : flags
     PRODUCTION {
-      text machine PK,FK
-      date day PK
-      integer source_id
-      integer gross_kg
-      integer reject_kg
-    }
-    STOPPAGE {
-      text event_id PK
-      text machine FK
-      date day FK
-      text reason
-      integer minutes
+      int source_row PK
+      date day
+      int brand_id FK
+      int fabric_id FK
+      int a
+      int b
+      int c
+      int total
+      int rejected
     }
 ```
 
-- **Production** comes from a simulated SQLite ERP. The connector trims and uppercases asset IDs, checks the plant registry and converts grams to whole kilograms. The source row ID supports reconciliation.
-- **Maintenance** comes from a mock REST service using `GET /events?offset=0`. The connector follows six pages, rejects non-advancing cursors and converts seconds to whole minutes. A failed page aborts the build before snapshot publication.
-- **Quality** rules keep the first valid production row per machine and date and the first valid event per ID. Invalid rows retain their source, identifier, reason and payload. The batch reconciles 546 ERP rows and 572 API rows to 540 production rows, 569 events and 9 quarantined records.
-- **Reporting** aggregates events before a left join to production. Good output equals gross less scrap. Material yield divides total good weight by total gross weight. Downtime sums machine-minutes including planned service. Compare like-sized fleets or normalize for capacity before drawing plant-level conclusions.
+Start with [the connector](sources.py), then follow [the import](pipeline.py) into the reporting view. A report line can have several issues. Joining the issue log directly into production totals would repeat those lines. This query counts each flagged record once.
 
-## Boundaries and next steps
+```sql
+SELECT brand, COUNT(*) AS flagged_lines, SUM(total) / 100.0 AS output
+FROM reporting AS p
+WHERE EXISTS (SELECT 1 FROM issue AS i WHERE i.source_row = p.source_row)
+GROUP BY brand ORDER BY output DESC;
+```
 
-The demo assumes complete maintenance coverage, non-overlapping events per machine and a shared local business date. A missing event counts as zero minutes. Real deployment would need feed completeness checks, time intervals, review of conflicting duplicates and restricted access to rejected payloads. Only synthetic records should be published in the static snapshot.
+## Source and scope
 
-SQLite keeps the demo reproducible. A SQL Server deployment would need driver integration, typed staging tables, a tested migration and reconciliation against the same reference totals.
+Toufique Ahmed (2025), [knitting-dataset, V1](https://doi.org/10.17632/vs2vjzkw5h.1), Mendeley Data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Transformations and definitions](data/README.md) document changes. This is an independent analysis of public reports. Brand labels do not imply company participation or endorsement.
 
-Development note: AI tools assisted with implementation and test generation. The checks above run on every push.
+AI tools assisted with coding and test generation. [Regression tests](tests/test_pipeline.py) cover source agreement, missing values, time leakage, model arithmetic and the published snapshot.
