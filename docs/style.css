@@ -408,3 +408,21 @@ pre {
     font-size:13px;
   }
 }
+/* Keep the main production metric distinct from supporting measures. */
+.metrics article:first-child {
+  background: #103c3e;
+  color: white;
+  border-color: #103c3e;
+}
+.metrics article:first-child :is(small,.label) { color: #bfe1d9; }
+.metrics article:first-child .value small { color: #86e2ca; }
+article, section { box-shadow: 0 2px 5px #102e3005; }
+.bar i, .rank .track div { transition: background .15s ease; }
+.rank:hover .track div { background: #094e48; }
+dialog { box-shadow: -12px 0 44px #0e33342b; }
+@media(max-width:620px) {
+  .metrics article {padding: 13px;}
+  .title {margin: 20px 0 16px;}
+  .row h2 {font-size: 16px}
+  .demo {font-size: 12px;}
+}

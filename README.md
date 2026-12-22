@@ -1,19 +1,35 @@
-# Knitline | Knitting factory intelligence
+# Knitline
 
-[Open the interactive demo](https://hmrocks.github.io/knitline/) · [Data model](sql/model.sql) · [Management query](sql/brief.sql) · [Tests](tests/test_pipeline.py)
+[**Explore the dashboard**](https://hmrocks.github.io/knitline/) &nbsp; · &nbsp; [SQL model](sql/model.sql) &nbsp; · &nbsp; [Maintenance query](sql/brief.sql) &nbsp; · &nbsp; [Tests](tests/test_pipeline.py)
 
-**Which machine should maintenance investigate first, and can management trust the numbers?**
+![November downtime across 18 machines. The peak was 15.5 hours on November 26.](docs/november.svg)
 
-Across three simulated plants, Suzhou’s SZ-03 recorded 36.3 hours of downtime in November. Eight feeder-fault events account for **22.6 hours (62.3%)**. Review those logs before assigning a technician. The event labels alone cannot establish root cause or predict the benefit of a repair.
+### Which knitting machine needs attention first?
 
-All records are generated for this independent portfolio project. No company data, proprietary machine specifications or production benchmarks are used.
+Open **SZ-03** in the dashboard. Eight feeder faults account for **22.6 of its 36.3 downtime hours**. Five long stops cluster around November 23–27. The first thing to check is whether those repairs addressed the same fault. The event codes alone can't tell us that.
 
-## A one-minute walkthrough
+The three plants and all operational records are simulated. The [data generator](sources.py) deliberately inserts that cluster and nine bad records so the investigation is repeatable.
 
-1. Select **SZ-03** under Machines by downtime. Compare the largest stops with daily output on November 23–27.
-2. Filter to **Suzhou** and **Nov 24–30**. Export the machine-day records behind the updated metrics.
-3. Open **Data quality** and inspect the rejected 340 kg scrap entry against a 300 kg batch. The quarantine log always covers the full import.
-4. Open **Source map** to see why multiple maintenance events never multiply production totals.
+### How a join adds 59,572 kg that never existed
+
+The production system records one weight per machine per day. The maintenance API can return several stops for that same machine and day. Try this query against the local database.
+
+```sql
+SELECT SUM(p.gross_kg)
+FROM production p
+LEFT JOIN stoppage s USING (machine, day);
+```
+
+It returns **277,219 kg**. The ERP total is **217,647 kg**. Every additional stop repeats the entire day's weight. The [reporting view](sql/model.sql) sums minutes by machine and date first, then joins that single row to production. A [regression test](tests/test_pipeline.py) checks that both kilograms and minutes reconcile.
+
+<details>
+<summary>Three things to try in the demo</summary>
+
+1. Filter to **Suzhou** and **Nov 24–30**. Export the machine-day records behind the updated metrics.
+2. Open **Data quality** and inspect the rejected 340 kg scrap entry against a 300 kg batch. The quarantine log always covers the full import.
+3. Open **Source map** to see why multiple maintenance events never multiply production totals.
+
+</details>
 
 ## Reproduce the demo
 
@@ -73,4 +89,4 @@ The demo assumes complete maintenance coverage, non-overlapping events per machi
 
 SQLite keeps the demo reproducible. A SQL Server deployment would need driver integration, typed staging tables, a tested migration and reconciliation against the same reference totals.
 
-AI coding assistance was used for implementation and test generation. The regression suite checks source reconciliation, API pagination, unit conversion, join cardinality, snapshot consistency and the evidence behind the management finding.
+Development note: AI tools assisted with implementation and test generation. The checks above run on every push.
